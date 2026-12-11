@@ -87,20 +87,28 @@ class EmailTransport:
 
 def check_public_url(url: str, allow_private: bool = False) -> None:
     """Refuse webhook targets inside our own network (SSRF): loopback, private, link-local, metadata."""
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme not in ("https", "http") or not parts.hostname:
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except ValueError as e:  # "http://[" and bad ports raise here; found by fuzzing
+        raise PermanentError(f"invalid webhook url: {e}") from None
+    if parts.scheme not in ("https", "http") or not host:
         raise PermanentError("webhook url must be http(s) with a host")
     if allow_private:
         return
     if parts.scheme != "https":
         raise PermanentError("webhook url must use https")
     try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
+        infos = socket.getaddrinfo(host, port or 443, proto=socket.IPPROTO_TCP)
     except socket.gaierror as e:
         raise TemporaryError(f"dns: {e}") from e
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+        ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:  # ::ffff:127.0.0.1 is 127.0.0.1
+            ip = ip.ipv4_mapped
+        # allow-list, not deny-list: only globally routable unicast. A deny-list missed 100.64.0.0/10
+        # (shared address space, used inside many cloud networks); found by fuzzing.
+        if not ip.is_global or ip.is_multicast:
             raise PermanentError(f"webhook host resolves to a non-public address ({ip})")
 
 
@@ -119,7 +127,7 @@ def verify(secret: str, header: str, body: bytes, now: float | None = None, tole
         return False
     if abs((now if now is not None else time.time()) - ts) > tolerance:
         return False
-    return hmac.compare_digest(sign(secret, ts, body), header)
+    return hmac.compare_digest(sign(secret, ts, body).encode(), header.encode("utf-8", "surrogatepass"))  # bytes: non-ASCII str raises
 
 
 class WebhookTransport:

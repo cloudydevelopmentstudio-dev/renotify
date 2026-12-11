@@ -150,7 +150,8 @@ class Notifier:
         return f"{self.public_url}/unsubscribe?" + urlencode({"u": user_id, "c": category, "t": self.unsubscribe_token(user_id, category)})
 
     def unsubscribe(self, user_id: str, category: str, token: str) -> bool:
-        if not hmac.compare_digest(self.unsubscribe_token(user_id, category), token):
+        # compared as bytes: compare_digest raises on non-ASCII str, which made forged links a 500 (found by fuzzing)
+        if not hmac.compare_digest(self.unsubscribe_token(user_id, category).encode(), token.encode("utf-8", "surrogatepass")):
             return False
         if not self._category(category).opt_out:
             return False

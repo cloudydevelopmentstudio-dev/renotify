@@ -11,7 +11,7 @@ license = "MIT"
 dependencies = ["fastapi>=0.115", "python-multipart>=0.0.9", "uvicorn[standard]>=0.30", "tzdata>=2024.1"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.5"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.5", "hypothesis>=6.100"]
 
 [project.scripts]
 renotify = "renotify.__main__:main"
@@ -22,7 +22,7 @@ include = ["renotify*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
-python_files = ["templating.py", "delivery.py", "policy.py", "service.py"]
+python_files = ["templating.py", "delivery.py", "policy.py", "service.py", "fuzzing.py"]
 
 [tool.ruff]
 line-length = 190
@@ -33,4 +33,4 @@ select = ["E", "F", "I", "B", "UP", "S"]
 ignore = ["S101", "B008", "E731"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E702", "S311", "S105", "S106"]
+"tests/*" = ["E702", "S311", "S105", "S106", "S104"]
