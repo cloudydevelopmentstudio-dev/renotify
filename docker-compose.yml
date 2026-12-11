@@ -1,0 +1,16 @@
+services:
+  api:
+    build: .
+    env_file: .env
+    ports: ["8000:8000"]
+    volumes: [data:/data]
+  worker:
+    build: .
+    command: ["worker"]
+    env_file: .env
+    volumes: [data:/data]
+  mail:   # local SMTP catcher for development: http://localhost:8025
+    image: axllent/mailpit
+    ports: ["8025:8025"]
+volumes:
+  data:

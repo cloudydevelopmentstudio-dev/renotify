@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "renotify"
+version = "0.1.0"
+description = "Email, SMS and webhook notifications: templates, user preferences, quiet hours, suppression, retries and one-click unsubscribe."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["fastapi>=0.115", "python-multipart>=0.0.9", "uvicorn[standard]>=0.30", "tzdata>=2024.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.5"]
+
+[project.scripts]
+renotify = "renotify.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["renotify*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+python_files = ["templating.py", "delivery.py", "policy.py", "service.py"]
+
+[tool.ruff]
+line-length = 190
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "B008", "E731"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E702", "S311", "S105", "S106"]
