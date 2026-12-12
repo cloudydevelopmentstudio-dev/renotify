@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 from helpers import SECRET, make
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, Phase, given, settings
 from hypothesis import strategies as st
 
 from renotify.server import create_app
@@ -20,7 +20,8 @@ from renotify.templates import Template, TemplateError, render, validate
 from renotify.transports import PermanentError, TemporaryError, check_public_url, sign, verify
 
 N = int(os.environ.get("FUZZ_EXAMPLES", "300"))
-FUZZ = settings(max_examples=N, deadline=None, database=None, suppress_health_check=list(HealthCheck))
+# no shrinking phase: it can take forever when the interesting input is a slow one
+FUZZ = settings(max_examples=N, deadline=None, database=None, suppress_health_check=list(HealthCheck), phases=[Phase.explicit, Phase.generate])
 COUNT: dict[str, int] = {}
 
 
@@ -98,7 +99,8 @@ def api(tmp_path_factory=None):
         import tempfile
         from pathlib import Path
         n, *_ = make(Path(tempfile.mkdtemp()))
-        _api = (TestClient(create_app(n, [KEY]), raise_server_exceptions=False), n)
+        # entered once: a TestClient used without "with" starts a new thread per request, and thousands of them stall the run
+        _api = (TestClient(create_app(n, [KEY]), raise_server_exceptions=False).__enter__(), n)
     return _api
 
 
@@ -146,3 +148,11 @@ def test_regression_bugs_found_by_fuzzing():
         with mock.patch("socket.getaddrinfo", return_value=[(family, socket.SOCK_STREAM, 6, "", (addr, 443))]):
             with pytest.raises(PermanentError):
                 check_public_url("https://example.com/hook")
+
+
+def test_regression_infinity_in_a_body_is_a_422_not_a_500():
+    """A body containing -Infinity is valid for Python's JSON parser; echoing it back in the validation error crashed the
+    default handler (found by fuzzing). Errors no longer contain the client's input."""
+    client, _ = api()
+    r = client.post("/v1/send", content=b'[{"a": -Infinity}]', headers={"authorization": f"Bearer {KEY}", "content-type": "application/json"})
+    assert r.status_code == 422 and "Infinity" not in r.text

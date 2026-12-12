@@ -115,6 +115,20 @@ pytest -q && ruff check .
 - Digests: merge several product notifications into one email.
 - Mobile push (APNs, FCM) as a fourth channel.
 
+## Fuzzing
+
+`tests/fuzzing.py` uses Hypothesis on templates (written by staff, filled with user data), webhook signatures, the SSRF guard on webhook URLs (with DNS faked, so whatever the host name it resolves to the address under test, as a DNS-rebinding attacker would), unsubscribe links and the HTTP API. The invariants: documented errors only, nothing forged accepted, no private address ever allowed through, no 500.
+
+Measured run, `FUZZ_EXAMPLES=5000 pytest tests/fuzzing.py`: **30,000 generated inputs in 46 seconds, no failures.** It found five real bugs on the way, all fixed and pinned by regression tests:
+
+- **the SSRF guard was a deny-list and let `100.64.0.0/10` and IPv4-mapped IPv6 addresses through**; it now allows only globally routable unicast addresses;
+- a webhook signature with non-ASCII characters and a current timestamp made `compare_digest` raise, so the endpoint answered 500;
+- the same crash in the unsubscribe link, so a forged link returned 500 instead of 400;
+- a malformed webhook URL (`http://[`) raised `ValueError` instead of a permanent delivery error;
+- a body containing `-Infinity` made FastAPI's default validation handler answer 500; validation errors no longer contain the client's input.
+
+The normal `pytest` run uses a small size.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

@@ -4,8 +4,9 @@ import hashlib
 import hmac
 import os
 
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .notifier import CHANNELS, NotFound, Notifier
@@ -49,6 +50,13 @@ def create_app(notifier: Notifier, api_keys: list[str]) -> FastAPI:
         raise ValueError("at least one API key of 24+ characters is required")
     app = FastAPI(title="renotify", version="0.1.0")
     app.state.notifier = notifier
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # Never echo the client's input back: it can be unserializable (a body containing -Infinity made the
+        # default handler answer 500; found by fuzzing) and reflecting input is how injection payloads travel.
+        errors = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
 
     def auth(authorization: str = Header("")) -> None:
         d = hashlib.sha256(authorization.removeprefix("Bearer ").strip().encode()).digest()
